@@ -1,47 +1,125 @@
-# Architecture and scope
+# Architecture
 
-The manuscript (Sections 2 and 3) describes a browser/server platform whose runtime connects heterogeneous digital twin resources. The present collection concerns selected backend research mechanisms. The Vue 3 interface and deployment infrastructure remain outside the disclosure scope.
+HydroPilot provides an LLM-based runtime architecture for organizing and coordinating heterogeneous resources in digital twin water systems. The architecture integrates three core mechanisms: unified resource abstraction, policy-guided domain agent construction, and evaluation-guided experience adaptation.
 
-## 1. Unified resource abstraction (URAM)
+## 1. Unified Resource Abstraction
 
-The category-level resource adapter exposes actions to the agent. Instance descriptions and input/output metadata guide selection, while the host performs the actual database query, retrieval, professional computation, graph query, workflow execution or visualization. The common [`AiRuntimeToolExecutor`](../src/uram/abstraction/AiRuntimeToolExecutor.java) interface returns category-level `RuntimeToolDefinition` pairs of tool specification and executor. [`AiRuntimeToolExecutorFactory`](../src/uram/abstraction/AiRuntimeToolExecutorFactory.java) resolves the registered implementation by `AiToolType`. The selected enum and concrete adapters cover all six categories listed below.
+The Unified Resource Abstraction Model (URAM) provides a consistent mechanism for representing, invoking, and transferring results across heterogeneous digital twin resources.
 
-| Category | Agent-facing tool | Main action or operation |
+Resource instances are characterized by semantic descriptions and input/output contracts. Each resource category provides a corresponding action set and execution adapter, enabling agents to identify relevant resources and invoke their underlying capabilities.
+
+The [`AiRuntimeToolExecutor`](../src/uram/abstraction/AiRuntimeToolExecutor.java) interface defines the common abstraction for category-level resource execution. Each executor provides `RuntimeToolDefinition` objects containing tool specifications and their corresponding execution mechanisms.
+
+The [`AiRuntimeToolExecutorFactory`](../src/uram/abstraction/AiRuntimeToolExecutorFactory.java) manages resource executor selection according to `AiToolType`.
+
+### Resource Categories
+
+| Category | Agent-facing tool | Main operations |
 |---|---|---|
-| Data | `data_runtime` | `inspect`, `query` |
-| Knowledge | `knowledge_runtime` | Dataset selection and retrieval |
-| Model | `model_runtime` | `inspect_contract`, `build_input`, `run` |
-| Water Network | `water_graph_runtime` | `find_node`, `node_context`, `neighborhood`, `path_between`, `reachable`, `supplies_to`, `count_by_type` |
-| Workflow | `business_flow_runtime` | `inspect_contract`, `run` |
-| Visualization | `visualization_runtime` | Intent classification, plan construction and rendering |
+| Data | `data_runtime` | Schema inspection and data query |
+| Knowledge | `knowledge_runtime` | Dataset selection and knowledge retrieval |
+| Model | `model_runtime` | Contract inspection, input construction, and model execution |
+| Water Network | `water_graph_runtime` | Network node queries, relationship analysis, path search, and connectivity analysis |
+| Workflow | `business_flow_runtime` | Contract inspection and workflow execution |
+| Visualization | `visualization_runtime` | Visualization intent recognition, plan construction, and rendering |
 
-A result reference is a lightweight handle to a structured runtime object. The available call sites store typed results, schema and summary metadata, with a two-hour TTL in several adapters. The caller can pass the key to a downstream model or visualization tool rather than transferring the complete intermediate object through the LLM. Not every resource returns a key: knowledge returns retrieved chunks directly; graph results may include inline graph data as well; visualization returns rendering information. [`RedisRuntimeRefStoreService`](../src/uram/reference/RedisRuntimeRefStoreService.java) implements the original storage mechanism: it generates a typed UUID reference, stores the full object plus metadata as JSON under `ai:runtime:ref:` and applies the supplied TTL. The metadata DTO omits the full object. Agent, conversation and task identifiers are metadata, not an authorization check.
+### Result Reference Mechanism
 
-## 2. Policy-guided domain agent
+The result reference mechanism supports structured data transfer between successive resource invocations.
 
-The runtime loads configured resource instances, a domain-agent configuration and enabled Skill content. It assembles a tool provider and a system prompt, invokes the selected LLM, and records execution evidence through before/after tool callbacks. When experience retrieval is enabled, the best returned candidate is included as extra guidance. [`AiAgentSingleEntity`](../src/agent/configuration/AiAgentSingleEntity.java) stores the bound resource identifiers and Skill identifier. [`SingleAgentToolProviderFactory`](../src/agent/runtime/SingleAgentToolProviderFactory.java) constructs the six category-level tool contexts for the bound instances. Visualization is provided as an internal capability. The actual case-study policy is deliberately not disclosed.
+Structured runtime objects can be stored together with schema and summary metadata, allowing subsequent resource calls to retrieve and process intermediate results through reference keys.
 
-## 3. Evaluation-guided experience adaptation
+The [`RedisRuntimeRefStoreService`](../src/uram/reference/RedisRuntimeRefStoreService.java) implements reference generation, structured result storage, metadata retrieval, and expiration management.
+
+Resource executors can also return direct results when appropriate, such as retrieved knowledge chunks, graph information, and visualization status.
+
+## 2. Policy-Guided Domain Agent Construction
+
+Domain agents are constructed by combining a large language model, Agent Policy, and bound resource instances.
+
+Agent Policy defines the agent's operational responsibilities, supported tasks, resource-use rules, and output requirements. Resource binding establishes the collection of digital twin capabilities available to the agent.
+
+The domain agent runtime consists of the following components:
+
+- Agent configuration and resource binding.
+- Category-level tool context construction.
+- Agent Policy and system prompt composition.
+- LLM-driven task planning and resource invocation.
+- Execution trace recording and experience integration.
+
+The [`AiAgentSingleEntity`](../src/agent/configuration/AiAgentSingleEntity.java) defines domain agent configuration and resource associations.
+
+The [`SingleAgentToolProviderFactory`](../src/agent/runtime/SingleAgentToolProviderFactory.java) constructs category-level tool contexts according to the resources bound to each domain agent.
+
+During execution, domain agents organize task-relevant resources according to operational requirements, Agent Policy, resource contracts, and runtime results. Different domain agents can reuse the underlying resource execution mechanisms while maintaining distinct operational responsibilities.
+
+## 3. Evaluation-Guided Experience Adaptation
+
+The experience adaptation mechanism integrates execution quality evaluation, structured experience extraction, semantic retrieval, and feedback-based updating.
+
+Execution records provide evidence for multidimensional quality assessment. Qualified historical runs are processed to extract reusable execution strategies, which provide guidance for subsequent tasks.
 
 ```mermaid
 flowchart TD
-  A[Agent execution] --> B[Run recorder and tool evidence]
-  B --> C[Run completed event]
-  C --> D[LLM judge and weighted evaluation]
-  D --> E{Experience enabled}
-  E -->|yes| F[Evaluated event and experience pipeline]
-  F --> G{Historical experience used}
-  G -->|no| H[Admission gate and LLM extraction]
-  G -->|yes| I[Check active state lock and consistency]
-  I -->|eligible and low consistency| J[LLM evolution decision]
-  H -->|valuable| K[Relational experience and vector index]
-  J -->|revision needed| K
-  K --> L[Agent-specific similarity retrieval]
-  L --> A
+    A[Domain Agent Execution] --> B[Execution Trace Recording]
+    B --> C[Execution Quality Evaluation]
+    C --> D{Experience Enabled}
+    D -->|Yes| E{Historical Experience Used}
+    E -->|No| F[Experience Admission Assessment]
+    E -->|Yes| G[Experience Consistency Assessment]
+    F -->|Qualified| H[Structured Experience Extraction]
+    G -->|Eligible for Revision| I[Experience Evolution]
+    H --> J[Experience Repository]
+    I --> J
+    J --> K[Semantic Experience Retrieval]
+    K --> L[Experience-Guided Task Execution]
+    L --> A
 ```
 
-The implementation stores structured experience content in relational records and indexes searchable task text through a vector store. Each agent uses a separate collection named `agent_experience_` plus its identifier. See the actual extraction, evaluation, retrieval and evolution implementations for field definitions and decision conditions. External services remain host dependencies; the diagram is not a deployable workflow specification.
+### Execution Quality Evaluation
 
-## Platform dependencies outside this repository
+Execution quality is assessed using task outcomes, execution trajectories, Agent Policy, and applicable historical experience.
 
-The production system integrates Spring Boot, LangChain4j, Jackson, Hutool, MyBatis-Plus, relational data sources (the manuscript describes Druid and AnyLine), Neo4j, Redis, Milvus, an object/document store, a workflow engine, and model services. The source selection does not include service registration, a complete persistence layer, datasource drivers/configuration, provider credentials, model binaries, vector-store configuration, GIS/frontend code, or deployment descriptors. These omissions are intentional. See [host dependencies](host-dependencies.md) for the interfaces with the original application. The selection is not an independent deployment.
+The evaluation mechanism considers five primary dimensions:
+
+- Mission Success
+- Workflow Compliance
+- Decision Traceability
+- Risk Identification
+- Decision Reliability
+
+Experience Consistency is additionally evaluated when historical experience is applied.
+
+### Experience Formation
+
+Reusable execution strategies are extracted from qualified historical runs. Structured experience describes task patterns, capability sequences, resource invocation strategies, parameter guidelines, execution constraints, and applicable conditions.
+
+### Experience Retrieval and Evolution
+
+Structured experience records are associated with semantic vector representations to support similarity-based retrieval.
+
+Agent-specific vector collections organize historical experience according to domain agent identity. Retrieved experience is incorporated into subsequent execution contexts, while feedback-based evolution supports the refinement of existing strategies.
+
+## 4. Technology Architecture
+
+| Technology | Function |
+|---|---|
+| Java 17 | Core backend implementation |
+| Spring Boot | Backend services and runtime management |
+| LangChain4j | LLM integration and agent tool execution |
+| Jackson | Structured data serialization and transformation |
+| Hutool | Utility functions and data processing |
+| MyBatis-Plus | Relational data access |
+| Redis | Runtime result reference storage |
+| Neo4j | Water network representation and relationship queries |
+| Milvus | Semantic retrieval and experience indexing |
+
+The core runtime modules integrate with platform services for database access, knowledge retrieval, model execution, workflow processing, and visualization.
+
+## 5. Related Documentation
+
+- [Implementation](implementation.md)
+- [Host Dependencies](host-dependencies.md)
+- [Source Inventory](source-inventory.md)
+
+These documents provide further details on the implementation mechanisms, service dependencies, and source code organization.
