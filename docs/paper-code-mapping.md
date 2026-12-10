@@ -1,18 +1,87 @@
-# Manuscript-to-source mapping
+# Core Module Guide
 
-Reference manuscript: *HydroPilot: An LLM agent platform for orchestrating heterogeneous resources in digital twin water systems*, supplied revision `Manuscript(3).docx`. Section numbers below refer to that revision. The manuscript itself and its operational materials are not redistributed.
+This document provides an overview of the core implementation modules of HydroPilot and their corresponding source code entry points.
 
-| Manuscript section | Mechanism | Included source entry points | Coverage note |
-|---|---|---|---|
-| 2.1; 3.2.1 | Unified resource abstraction and category actions | [Data](../src/uram/data/DatabaseRuntimeToolExecutor.java), [Knowledge](../src/uram/knowledge/KnowledgeRuntimeToolExecutor.java), [Model](../src/uram/model/ModelRuntimeToolExecutor.java), [Water Network](../src/uram/network/WaterGraphRuntimeToolExecutor.java), [Workflow](../src/uram/workflow/BusinessFlowRuntimeToolExecutor.java), [Visualization](../src/uram/visualization/VisualizationRuntimeToolExecutor.java) | All six concrete executors and the [common interface](../src/uram/abstraction/AiRuntimeToolExecutor.java), [factory](../src/uram/abstraction/AiRuntimeToolExecutorFactory.java), and tool definitions are present. |
-| 2.1; 3.2.1 | Result reference and cross-resource data transfer | [Model executor](../src/uram/model/ModelRuntimeToolExecutor.java), [Data adapter](../src/uram/adaptation/ModelDataAdapterServiceImpl.java), [HTTP input adapter](../src/uram/adaptation/RuntimeModelInputAdapter.java) | [Redis store](../src/uram/reference/RedisRuntimeRefStoreService.java), [reference DTO](../src/uram/reference/RuntimeRefDTO.java), [model execution pipeline](../src/uram/model/ModelRuntimePipelineServiceImpl.java), and actual adaptation logic are present. |
-| 2.2; 3.2.2 | Agent Policy, resource binding, execution | [Single-agent runtime](../src/agent/runtime/SingleAgentRuntimeExecutor.java) | [Binding entity](../src/agent/configuration/AiAgentSingleEntity.java), [tool provider](../src/agent/runtime/SingleAgentToolProviderFactory.java), runtime context and policy composition are present. Project-specific Agent Policy is intentionally excluded. |
-| 2.3.1; 3.2.3 | Execution evidence and quality evaluation | [Recorder](../src/agent/trace/AgentRunRecorderImpl.java), [Trace DTO](../src/agent/trace/AgentRunTraceDTO.java), [Judge](../src/experience/evaluation/AgentLlmJudgeServiceImpl.java), [Evaluator](../src/experience/evaluation/AgentRunEvaluatorServiceImpl.java), [Metric weights](../src/experience/evaluation/AgentEvalMetricEnum.java) | Current automatic and manual judging entry points are included; the exact experimental role of the manual path is unverified. Production UI is excluded. |
-| 2.3.2; 3.2.3 | Experience formation | [Pipeline](../src/experience/ExperiencePipelineServiceImpl.java), [Extractor](../src/experience/extraction/LlmExperienceExtractor.java), [Task pattern](../src/experience/extraction/ExperienceTaskPatternDTO.java), [Strategy](../src/experience/extraction/ExperienceFactsDTO.java) | Original admission and extraction logic included. |
-| 2.3.2; 3.2.3 | Experience retrieval and reuse | [Embedding service](../src/experience/retrieval/ExperienceEmbeddingServiceImpl.java), [Recall text](../src/experience/retrieval/ExperienceRecallTextBuilder.java), [Runtime](../src/agent/runtime/SingleAgentRuntimeExecutor.java) | Original retrieval thresholds, top-candidate selection and prompt injection included. |
-| 2.3.2; 3.2.3 | Feedback-based experience updating | [Pipeline](../src/experience/ExperiencePipelineServiceImpl.java), [Evolution service](../src/experience/evolution/ExperienceEvolutionServiceImpl.java), [Embedding service](../src/experience/retrieval/ExperienceEmbeddingServiceImpl.java) | Actual update gates, evolution prompt and index lifecycle included. Differences in the manuscript wording require author review. |
-| 3.2.4 | Web interface | Not included | Deliberate disclosure boundary. |
-| 4.1–4.2 | Shule River Irrigation District case study and task demonstrations | No operational case configuration or data included | The manuscript describes the six resource categories and irrigation forecasting/scheduling, state/network queries, knowledge retrieval and historical irrigation accounting. This collection does not reproduce the project installation. |
-| 4.3–4.4 | Evaluation experiments and experience-reuse comparison | No raw experimental dataset, trajectories, scripts or results included | Deliberate disclosure boundary; no reproduction claim or fabricated data. |
+## 1. Unified Resource Abstraction
 
-The selected source covers the three research mechanisms. See the inventory for provenance and scope, the host-dependency notes for withheld application components, and verification notes for manuscript/source differences. This is not a claim of independent reproduction of the experiments or confirmation of the exact experimental revision.
+The resource abstraction layer provides consistent interfaces for representing and invoking heterogeneous digital twin resources.
+
+| Module | Source code | Function |
+|---|---|---|
+| Resource abstraction | [`AiRuntimeToolExecutor`](../src/uram/abstraction/AiRuntimeToolExecutor.java) | Common interface for category-level resource execution. |
+| Executor factory | [`AiRuntimeToolExecutorFactory`](../src/uram/abstraction/AiRuntimeToolExecutorFactory.java) | Resource executor registration and selection. |
+| Data | [`DatabaseRuntimeToolExecutor`](../src/uram/data/DatabaseRuntimeToolExecutor.java) | Semantic data inspection and database query execution. |
+| Knowledge | [`KnowledgeRuntimeToolExecutor`](../src/uram/knowledge/KnowledgeRuntimeToolExecutor.java) | Knowledge dataset selection and semantic retrieval. |
+| Model | [`ModelRuntimeToolExecutor`](../src/uram/model/ModelRuntimeToolExecutor.java) | Model contract inspection, input construction, and execution. |
+| Water Network | [`WaterGraphRuntimeToolExecutor`](../src/uram/network/WaterGraphRuntimeToolExecutor.java) | Water network object identification and graph-based queries. |
+| Workflow | [`BusinessFlowRuntimeToolExecutor`](../src/uram/workflow/BusinessFlowRuntimeToolExecutor.java) | Business workflow inspection and execution. |
+| Visualization | [`VisualizationRuntimeToolExecutor`](../src/uram/visualization/VisualizationRuntimeToolExecutor.java) | Visualization intent recognition and rendering coordination. |
+
+### Result Reference and Data Adaptation
+
+| Module | Source code | Function |
+|---|---|---|
+| Reference storage | [`RedisRuntimeRefStoreService`](../src/uram/reference/RedisRuntimeRefStoreService.java) | Structured runtime result storage and reference management. |
+| Reference metadata | [`RuntimeRefDTO`](../src/uram/reference/RuntimeRefDTO.java) | Reference identifiers, schema descriptions, and result summaries. |
+| Structural data adaptation | [`ModelDataAdapterServiceImpl`](../src/uram/adaptation/ModelDataAdapterServiceImpl.java) | Structural matching between upstream outputs and downstream inputs. |
+| Model input adaptation | [`RuntimeModelInputAdapter`](../src/uram/adaptation/RuntimeModelInputAdapter.java) | Transformation of structured inputs into model request parameters. |
+| Model execution pipeline | [`ModelRuntimePipelineServiceImpl`](../src/uram/model/ModelRuntimePipelineServiceImpl.java) | Model invocation, output processing, and result reference generation. |
+
+## 2. Policy-Guided Domain Agent Construction
+
+The domain agent module organizes resource binding, Agent Policy composition, LLM-driven execution, and execution trace recording.
+
+| Module | Source code | Function |
+|---|---|---|
+| Agent configuration | [`AiAgentSingleEntity`](../src/agent/configuration/AiAgentSingleEntity.java) | Domain agent configuration and resource associations. |
+| Runtime context | [`SingleAgentRuntimeContext`](../src/agent/runtime/SingleAgentRuntimeContext.java) | Management of bound resources and execution context. |
+| Tool provider | [`SingleAgentToolProviderFactory`](../src/agent/runtime/SingleAgentToolProviderFactory.java) | Construction of category-level tool contexts. |
+| Agent execution | [`SingleAgentRuntimeExecutor`](../src/agent/runtime/SingleAgentRuntimeExecutor.java) | Policy composition, LLM invocation, resource coordination, and runtime lifecycle management. |
+| Execution recorder | [`AgentRunRecorderImpl`](../src/agent/trace/AgentRunRecorderImpl.java) | Execution evidence collection and run recording. |
+| Execution trace | [`AgentRunTraceDTO`](../src/agent/trace/AgentRunTraceDTO.java) | Structured representation of resource invocation trajectories. |
+
+## 3. Evaluation-Guided Experience Adaptation
+
+The experience adaptation module integrates execution quality evaluation, structured experience formation, semantic retrieval, and feedback-based evolution.
+
+### Execution Quality Evaluation
+
+| Module | Source code | Function |
+|---|---|---|
+| Evaluation service | [`AgentRunEvaluatorServiceImpl`](../src/experience/evaluation/AgentRunEvaluatorServiceImpl.java) | Execution quality evaluation and result processing. |
+| LLM-based evaluator | [`AgentLlmJudgeServiceImpl`](../src/experience/evaluation/AgentLlmJudgeServiceImpl.java) | Evaluation context construction and multidimensional assessment. |
+| Evaluation metrics | [`AgentEvalMetricEnum`](../src/experience/evaluation/AgentEvalMetricEnum.java) | Evaluation dimensions and scoring weights. |
+
+### Experience Formation
+
+| Module | Source code | Function |
+|---|---|---|
+| Experience pipeline | [`ExperiencePipelineServiceImpl`](../src/experience/ExperiencePipelineServiceImpl.java) | Evaluation-guided experience admission and lifecycle coordination. |
+| Experience extraction | [`LlmExperienceExtractor`](../src/experience/extraction/LlmExperienceExtractor.java) | Extraction of reusable strategies from historical executions. |
+| Task pattern | [`ExperienceTaskPatternDTO`](../src/experience/extraction/ExperienceTaskPatternDTO.java) | Structured representation of reusable task characteristics. |
+| Execution strategy | [`ExperienceFactsDTO`](../src/experience/extraction/ExperienceFactsDTO.java) | Resource sequences, parameter guidelines, constraints, and applicability conditions. |
+
+### Experience Retrieval and Evolution
+
+| Module | Source code | Function |
+|---|---|---|
+| Semantic indexing | [`ExperienceRecallTextBuilder`](../src/experience/retrieval/ExperienceRecallTextBuilder.java) | Construction of searchable experience descriptions. |
+| Experience retrieval | [`ExperienceEmbeddingServiceImpl`](../src/experience/retrieval/ExperienceEmbeddingServiceImpl.java) | Semantic indexing, similarity retrieval, and vector lifecycle management. |
+| Experience reuse | [`SingleAgentRuntimeExecutor`](../src/agent/runtime/SingleAgentRuntimeExecutor.java) | Integration of retrieved experience into task execution contexts. |
+| Experience evolution | [`ExperienceEvolutionServiceImpl`](../src/experience/evolution/ExperienceEvolutionServiceImpl.java) | Feedback-based assessment and refinement of existing execution strategies. |
+
+## 4. Module Relationships
+
+The three core mechanisms form an integrated task execution and experience adaptation architecture:
+
+- Unified resource abstraction provides consistent access to heterogeneous digital twin capabilities.
+- Policy-guided domain agents organize and invoke resources according to task requirements.
+- Evaluation-guided experience adaptation evaluates execution quality and extracts reusable strategies.
+- Retrieved experience provides additional guidance for subsequent domain agent execution.
+
+## 5. Related Documentation
+
+- [Architecture](architecture.md)
+- [Implementation](implementation.md)
+- [Technology Dependencies and Integration](host-dependencies.md)
+- [Source Inventory](source-inventory.md)
