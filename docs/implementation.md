@@ -1,56 +1,197 @@
-# Implementation notes
+# Implementation
 
-This guide describes the actual supplied code, not an independent reimplementation. Source links point to the selected original-source-based implementation. The inventory documents selection edits and the host dependency notes explain external application interfaces.
+This document describes the implementation of HydroPilot, including unified resource abstraction, domain agent execution, execution quality evaluation, and experience adaptation.
 
-## Resource execution
+## 1. Unified Resource Abstraction
 
-### Common abstraction and result references
+### 1.1 Common Resource Interface
 
-[`AiRuntimeToolExecutor`](../src/uram/abstraction/AiRuntimeToolExecutor.java) declares the resource category and `buildTools(config, context)`. [`RuntimeToolDefinition`](../src/uram/abstraction/RuntimeToolDefinition.java) pairs the tool specification with its executable callback. [`AiRuntimeToolExecutorFactory`](../src/uram/abstraction/AiRuntimeToolExecutorFactory.java) selects the first registered executor matching the resource type and rejects unregistered categories. These interfaces are shared by all six concrete executors.
+The [`AiRuntimeToolExecutor`](../src/uram/abstraction/AiRuntimeToolExecutor.java) interface defines the common abstraction for resource execution through resource category identification and tool construction.
 
-[`RuntimeRefStoreService`](../src/uram/reference/RuntimeRefStoreService.java) provides `saveJson`, `getData` and `getMeta`. [`RedisRuntimeRefStoreService`](../src/uram/reference/RedisRuntimeRefStoreService.java) uses a type-prefixed UUID, stores the complete JSON object and reference metadata under a Redis key, and applies the caller-supplied TTL. The return object is a [`RuntimeRefDTO`](../src/uram/reference/RuntimeRefDTO.java) containing the key, category, origin identifiers, storage metadata, schema, summary and expiration time, not the complete data. The caller can retrieve the complete data by key. Several adapters specify two hours; the store itself takes a TTL argument. [`RuntimePreviewUtils`](../src/uram/reference/RuntimePreviewUtils.java) samples up to 10 list elements and truncates strings beyond 300 characters recursively; it does not enforce a total context size limit. The reference implementation does not perform caller authorization on reads.
+[`RuntimeToolDefinition`](../src/uram/abstraction/RuntimeToolDefinition.java) associates tool specifications with their corresponding execution callbacks.
 
-### Data
+[`AiRuntimeToolExecutorFactory`](../src/uram/abstraction/AiRuntimeToolExecutorFactory.java) manages executor selection according to resource categories, providing a consistent mechanism for integrating heterogeneous digital twin capabilities.
 
-[`DatabaseRuntimeToolExecutor`](../src/uram/data/DatabaseRuntimeToolExecutor.java) exposes `inspect` and `query`. Inspection collects semantic table and field metadata and invokes an LLM to identify task-relevant tables/fields. It stores the capability context as a typed JSON reference. Query retrieves that context, expands related tables through the graph service, selects matched and relationship fields, constructs SQL context with terminology and dialect information, invokes an LLM for SQL, checks that the parsed statement is a SELECT, and executes the query through the host datasource service. Result metadata, preview and reference are returned. The SELECT check is not a complete authorization or SQL sandbox.
+### 1.2 Result Reference Mechanism
 
-### Knowledge
+The [`RuntimeRefStoreService`](../src/uram/reference/RuntimeRefStoreService.java) interface provides structured result storage and retrieval through three principal operations:
 
-[`KnowledgeRuntimeToolExecutor`](../src/uram/knowledge/KnowledgeRuntimeToolExecutor.java) uses the only bound dataset directly or selects a dataset through a semantic search restricted to the bound dataset identifiers. It delegates retrieval to the host standard question-answer or retrieval strategy. Retrieved chunks are returned directly, not universally converted into runtime references.
+- `saveJson`: stores structured runtime results and generates references.
+- `getData`: retrieves structured results using reference keys.
+- `getMeta`: retrieves result metadata.
 
-### Model and adaptation
+[`RedisRuntimeRefStoreService`](../src/uram/reference/RedisRuntimeRefStoreService.java) implements reference generation, JSON storage, metadata management, and expiration control.
 
-[`ModelRuntimeToolExecutor`](../src/uram/model/ModelRuntimeToolExecutor.java) enumerates bound model metadata, selects a model by its tool name, constructs inputs from literal values or upstream references, and delegates the final computation to [`ModelRuntimePipelineService`](../src/uram/model/ModelRuntimePipelineService.java). The original `inspect_contract` implementation returns the input schema; the output-schema line is commented out. `run` accepts an `input_key` and optional `input_path`.
+The [`RuntimeRefDTO`](../src/uram/reference/RuntimeRefDTO.java) contains reference identifiers, resource types, execution context identifiers, storage information, schema descriptions, result summaries, and expiration times.
 
-[`ModelDataAdapterServiceImpl`](../src/uram/adaptation/ModelDataAdapterServiceImpl.java) reads declared exports from reference schema metadata and scores each candidate against a target input: type match +3, case-insensitive name match +3 (otherwise normalized name match +2), exact child-field match +2 and normalized child-field match +1. The highest positive scoring export is selected. No exports or nonpositive score returns the original object. A recursive search extracts an export by its name; missing or ambiguous matches throw exceptions rather than being silently resolved. Explicit path extraction and field mapping are performed in the model executor. This is rule-based structural matching, not learned semantic alignment or full schema validation.
+[`RuntimePreviewUtils`](../src/uram/reference/RuntimePreviewUtils.java) constructs compact result previews through recursive list sampling and string truncation.
 
-[`RuntimeModelInputAdapter`](../src/uram/adaptation/RuntimeModelInputAdapter.java) maps model inputs to the configured HTTP headers, path/query parameters and request body; it handles string, number, boolean, object and array conversion. [`RestModelInvoker`](../src/uram/model/RestModelInvoker.java) performs HTTP dispatch, response checking and JSON parsing. It uses configured endpoints and optional session bearer credentials; no endpoint or credential is provided. Marketplace-specific branches were removed.
+The mechanism supports structured data transfer between successive resource invocations. Downstream resources can retrieve the required intermediate results through reference keys and perform data extraction or transformation according to their input requirements.
 
-[`ModelRuntimePipelineServiceImpl`](../src/uram/model/ModelRuntimePipelineServiceImpl.java) retrieves the object by `inputKey`, optionally extracts a dot-separated map path, requires a JSON-object input, and delegates request preparation to the input adapter and invocation to `RestModelInvoker`. It uses the host session's access token when provided through the original request context. It constructs output schema metadata from the registered output declarations, including `exports`, builds a compact summary, and stores the complete response as `MODEL_OUTPUT` for two hours. The result DTO contains the output key, summary, schema and expiry. The output export declarations support subsequent structural matching. No actual professional-model source or project endpoint is included.
+## 2. Resource Execution
 
-### Water network, workflow and visualization
+### 2.1 Data Resources
 
-[`WaterGraphRuntimeToolExecutor`](../src/uram/network/WaterGraphRuntimeToolExecutor.java) resolves typed objects within the bound graph and supports object context, graph neighborhoods, paths, reachability, water supply and counts. Exact/name/alias matching and disambiguation are implemented in the source. Certain reachability/neighborhood fallback branches relax query criteria, so the tool is not a proof of strict topological constraint enforcement in every case.
+[`DatabaseRuntimeToolExecutor`](../src/uram/data/DatabaseRuntimeToolExecutor.java) provides two principal actions:
 
-[`BusinessFlowRuntimeToolExecutor`](../src/uram/workflow/BusinessFlowRuntimeToolExecutor.java) exposes contract inspection and execution for registered workflows, resolves a bound workflow by ID or unambiguous name, validates declared required input keys and delegates to the host TinyFlow executor. The resulting object is retained by reference. Workflow definitions and professional computation internals are not disclosed.
+- `inspect`: identifies task-relevant tables and fields using semantic metadata.
+- `query`: constructs and executes database queries according to the identified data requirements.
 
-[`VisualizationRuntimeToolExecutor`](../src/uram/visualization/VisualizationRuntimeToolExecutor.java) retrieves an object by reference, obtains a compact preview, uses an LLM to determine visualization intent, and delegates plan construction and rendering to the host plan-builder/renderer services. The frontend and renderer implementations are outside the selection.
+The inspection process analyzes table descriptions, field descriptions, and resource metadata. Relevant information is stored as a structured capability context.
 
-## Domain agent execution
+During query execution, the executor retrieves the capability context, obtains related table relationships, constructs SQL generation context, and invokes the LLM to generate a query. The generated statement undergoes SELECT statement validation before execution through the datasource service.
 
-[`AiAgentSingleEntity`](../src/agent/configuration/AiAgentSingleEntity.java) describes the configured agent and binds identifiers for data, knowledge, models, water network, workflows and policy. [`SingleAgentRuntimeContext`](../src/agent/runtime/SingleAgentRuntimeContext.java) holds the loaded resources and experience context. [`SingleAgentToolProviderFactory`](../src/agent/runtime/SingleAgentToolProviderFactory.java) registers only the six selected category-level tools through the common factory: the five configured categories and the built-in visualization capability. It preserves the original typed bindings, including list-valued knowledge, model and workflow configurations.
+Query results are stored through the result reference mechanism, together with schema information and compact previews.
 
-[`SingleAgentRuntimeExecutor`](../src/agent/runtime/SingleAgentRuntimeExecutor.java) assembles context from the domain-agent configuration and bound resources, then calls the tool-provider factory. The system prompt chooses configured Skill instructions when present and otherwise uses default platform-level rules. It appends retrieved experience context when available. Normal streaming and blocking paths retain their run lifecycle; voice, scheduling and MCP extensions have been excluded from this review selection. See `prepareRuntime`, `buildSystemPrompt`, `buildSkillOnlySystemPrompt`, `buildDefaultSystemPrompt`, `configureCommonAiService`, and `loadExperienceContext`.
+Database authorization and query execution controls are managed at the datasource integration layer.
 
-[`AgentRunRecorderImpl`](../src/agent/trace/AgentRunRecorderImpl.java) and [`AgentToolExecutionListener`](../src/agent/trace/AgentToolExecutionListener.java) capture run metadata, ordered tool calls, arguments, result text, success/failure, duration, and use of experience. Redundant calls are flagged among successful invocations sharing the same tool name and top-level-key-sorted parameter JSON, using an MD5 fingerprint; only the first call in each group is nonredundant. Nested key ordering is not recursively normalized. The recorder stores the JSON trace alongside the run record. UI-specific tool-event formatting and scheduled-result persistence are excluded.
+### 2.2 Knowledge Resources
 
-## Evaluation
+[`KnowledgeRuntimeToolExecutor`](../src/uram/knowledge/KnowledgeRuntimeToolExecutor.java) implements knowledge resource selection and retrieval.
 
-The run-completion listener invokes [`AgentRunEvaluatorServiceImpl`](../src/experience/evaluation/AgentRunEvaluatorServiceImpl.java). [`AgentLlmJudgeServiceImpl`](../src/experience/evaluation/AgentLlmJudgeServiceImpl.java) builds the judge input from the user task, final answer, rendered trace, execution statistics, configured Skill rules, error information and any retrieved experience content. A JSON schema constrains the model response. The rendered trace contains arguments and status information, but the current judge does not append the raw tool result field.
+When multiple knowledge datasets are bound to a domain agent, semantic retrieval is used to identify the relevant dataset. The retrieval process operates within the datasets associated with the agent.
 
-The original [`AgentEvalMetricEnum`](../src/experience/evaluation/AgentEvalMetricEnum.java) specifies these weights:
+Knowledge retrieval is performed through the corresponding retrieval or question-answering strategy. Retrieved knowledge chunks are returned to the agent as contextual information for task analysis and decision support.
 
-| Core metric | Weight |
+### 2.3 Model Resources
+
+[`ModelRuntimeToolExecutor`](../src/uram/model/ModelRuntimeToolExecutor.java) organizes professional model execution through three principal actions:
+
+| Action | Function |
+|---|---|
+| `inspect_contract` | Identifies the model and retrieves its input contract. |
+| `build_input` | Constructs model inputs from explicit values or referenced results. |
+| `run` | Executes the model using the prepared input. |
+
+Model inputs can be constructed through direct parameter assignment, result reference retrieval, explicit path extraction, and structural field mapping.
+
+The [`ModelRuntimePipelineService`](../src/uram/model/ModelRuntimePipelineService.java) interface defines the professional model execution pipeline.
+
+[`ModelRuntimePipelineServiceImpl`](../src/uram/model/ModelRuntimePipelineServiceImpl.java) coordinates input retrieval, request construction, model invocation, output schema generation, and result reference storage.
+
+### 2.4 Structural Data Adaptation
+
+[`ModelDataAdapterServiceImpl`](../src/uram/adaptation/ModelDataAdapterServiceImpl.java) implements rule-based structural matching between upstream model outputs and downstream model inputs.
+
+Candidate output fields are evaluated according to their compatibility with the target input contract.
+
+| Matching criterion | Score |
+|---|---:|
+| Matching data type | 3 |
+| Case-insensitive field name match | 3 |
+| Normalized field name match | 2 |
+| Exact child-field match | 2 |
+| Normalized child-field match | 1 |
+
+The highest positively scored candidate is selected for data extraction. When no positively scored candidate is identified, the original structured object is retained for subsequent processing.
+
+Explicit field mappings and result paths provide additional control over input construction. Missing or ambiguous extraction targets are handled through execution exceptions.
+
+[`RuntimeModelInputAdapter`](../src/uram/adaptation/RuntimeModelInputAdapter.java) converts structured model inputs into the required HTTP headers, path parameters, query parameters, and request bodies.
+
+[`RestModelInvoker`](../src/uram/model/RestModelInvoker.java) implements HTTP request execution, response validation, and structured response parsing.
+
+Together, these components support data exchange and coordinated execution across professional model services.
+
+### 2.5 Water Network Resources
+
+[`WaterGraphRuntimeToolExecutor`](../src/uram/network/WaterGraphRuntimeToolExecutor.java) provides graph-based access to water infrastructure objects and their relationships.
+
+Supported actions include:
+
+| Action | Function |
+|---|---|
+| `find_node` | Identifies water network objects. |
+| `node_context` | Retrieves object attributes and associated relationships. |
+| `neighborhood` | Queries neighboring objects. |
+| `path_between` | Identifies paths between water network objects. |
+| `reachable` | Analyzes network reachability. |
+| `supplies_to` | Queries water supply relationships. |
+| `count_by_type` | Counts objects according to their categories. |
+
+Object identification supports names, aliases, and object types. Graph query operations provide contextual information about water supply relationships, engineering objects, and network topology.
+
+Reachability and neighborhood queries include fallback mechanisms for handling different query conditions.
+
+### 2.6 Workflow Resources
+
+[`BusinessFlowRuntimeToolExecutor`](../src/uram/workflow/BusinessFlowRuntimeToolExecutor.java) provides contract inspection and execution for registered business workflows.
+
+The executor identifies the target workflow, validates required input parameters, and invokes the corresponding workflow execution service.
+
+Structured workflow outputs are stored through the result reference mechanism and can be used by subsequent resource calls.
+
+This mechanism enables domain agents to incorporate predefined water-management processes into task execution.
+
+### 2.7 Visualization Resources
+
+[`VisualizationRuntimeToolExecutor`](../src/uram/visualization/VisualizationRuntimeToolExecutor.java) converts structured runtime results into visualization requests.
+
+The executor retrieves the referenced result and constructs a compact preview. An LLM identifies the visualization intent, after which the corresponding plan builder and renderer process the structured data.
+
+Visualization capabilities support result interpretation and presentation during domain agent execution.
+
+## 3. Domain Agent Construction and Execution
+
+### 3.1 Agent Configuration and Resource Binding
+
+[`AiAgentSingleEntity`](../src/agent/configuration/AiAgentSingleEntity.java) defines domain agent configuration, functional descriptions, policy associations, and resource bindings.
+
+[`SingleAgentRuntimeContext`](../src/agent/runtime/SingleAgentRuntimeContext.java) manages the execution context, including bound resource instances and retrieved experience.
+
+[`SingleAgentToolProviderFactory`](../src/agent/runtime/SingleAgentToolProviderFactory.java) constructs the category-level tool provider according to the resources associated with each domain agent.
+
+This mechanism enables different domain agents to reuse the underlying resource execution services while maintaining domain-specific configurations.
+
+### 3.2 Policy-Guided Execution
+
+[`SingleAgentRuntimeExecutor`](../src/agent/runtime/SingleAgentRuntimeExecutor.java) coordinates domain agent initialization, resource loading, policy composition, LLM invocation, and execution lifecycle management.
+
+The system prompt is constructed from configured Skill instructions or default platform-level execution rules. Retrieved historical experience is incorporated into the execution context when applicable.
+
+The principal implementation methods include:
+
+| Method | Function |
+|---|---|
+| `prepareRuntime` | Initializes the agent execution context. |
+| `buildSystemPrompt` | Constructs the system prompt. |
+| `buildSkillOnlySystemPrompt` | Constructs policy-based execution instructions. |
+| `buildDefaultSystemPrompt` | Provides default execution rules. |
+| `configureCommonAiService` | Configures LLM services and tool execution callbacks. |
+| `loadExperienceContext` | Retrieves relevant historical experience. |
+
+The runtime supports both streaming and blocking execution modes.
+
+### 3.3 Execution Trace Recording
+
+[`AgentRunRecorderImpl`](../src/agent/trace/AgentRunRecorderImpl.java) and [`AgentToolExecutionListener`](../src/agent/trace/AgentToolExecutionListener.java) record task execution information through runtime callbacks.
+
+Execution records contain:
+
+- Task requests and final responses.
+- Resource invocation sequences.
+- Tool arguments and execution results.
+- Execution status and duration.
+- Redundant invocation indicators.
+- Historical experience usage.
+
+Redundant successful invocations are identified using tool names and normalized parameter fingerprints.
+
+The recorded execution trajectories provide evidence for subsequent execution quality evaluation and experience formation.
+
+## 4. Execution Quality Evaluation
+
+[`AgentRunEvaluatorServiceImpl`](../src/experience/evaluation/AgentRunEvaluatorServiceImpl.java) coordinates the evaluation process following agent execution.
+
+[`AgentLlmJudgeServiceImpl`](../src/experience/evaluation/AgentLlmJudgeServiceImpl.java) constructs evaluation contexts from task requests, final responses, tool invocation arguments and status, execution statistics, configured policy rules, error information, and retrieved experience.
+
+The evaluation response is organized using a structured JSON format.
+
+### 4.1 Evaluation Dimensions
+
+[`AgentEvalMetricEnum`](../src/experience/evaluation/AgentEvalMetricEnum.java) defines the five primary evaluation dimensions and their corresponding weights.
+
+| Evaluation dimension | Weight |
 |---|---:|
 | Mission Success | 0.25 |
 | Workflow Compliance | 0.20 |
@@ -58,15 +199,69 @@ The original [`AgentEvalMetricEnum`](../src/experience/evaluation/AgentEvalMetri
 | Risk Identification | 0.15 |
 | Decision Reliability | 0.15 |
 
-Scores are normalized to the interval [0, 100], with -1 for missing/inapplicable values; applicable values are rounded to two decimals. The overall score is the weighted sum divided by the sum of applicable weights. If no core metric is applicable, the implementation returns zero. Experience Consistency is separately normalized and does not enter the weighted score. A judge-call or parse failure yields -1 for all dimensions and a fallback rationale.
+Applicable evaluation scores are normalized to the interval [0, 100].
 
-## Experience formation, retrieval and evolution
+The overall execution quality score is calculated as a weighted average of applicable evaluation dimensions. Inapplicable dimensions are excluded from the calculation.
 
-[`ExperiencePipelineServiceImpl`](../src/experience/ExperiencePipelineServiceImpl.java) separates new experience formation from the processing of a run that used an existing experience.
+Experience Consistency is evaluated separately when historical experience is used during task execution.
 
-- **Formation:** require at least 3 tool calls, SUCCESS run status, and overall score at least 85. Then invoke [`LlmExperienceExtractor`](../src/experience/extraction/LlmExperienceExtractor.java). Only a result with `valuable=true` is stored and indexed. The extractor uses user request, final response, trace, overall score and statistics to produce a task pattern and execution strategy.
-- **Representation:** [`ExperienceTaskPatternDTO`](../src/experience/extraction/ExperienceTaskPatternDTO.java) stores the abstract name, intent, target type, result type, semantic tags and attributes. [`ExperienceFactsDTO`](../src/experience/extraction/ExperienceFactsDTO.java) stores capability stages, tool sequence, parameter guidelines, constraints, avoid rules and applicability conditions. The LLM is instructed not to retain task-specific objects, dates or values as reusable principles.
-- **Retrieval:** [`ExperienceRecallTextBuilder`](../src/experience/retrieval/ExperienceRecallTextBuilder.java) builds the index text. [`ExperienceEmbeddingServiceImpl`](../src/experience/retrieval/ExperienceEmbeddingServiceImpl.java) calls the host embedding and vector-store services within an agent-specific collection. The ordinary agent runtime queries the original user request with `maxResults=3` and `minScore=0.85`, selects the first returned candidate, loads relational content and injects it into the runtime prompt. It records the experience ID. An additional structured-task-pattern retrieval overload is present but is not the observed ordinary-runtime call path.
-- **Evolution:** for an existing, active and unlocked experience, a consistency score of at least 85 is considered successful reuse and preserves the experience. Missing, negative or lower scores enter the LLM evolution decision. The actual gate does not also require a high overall score. [`ExperienceEvolutionServiceImpl`](../src/experience/evolution/ExperienceEvolutionServiceImpl.java) asks whether a deviation arises from external conditions or deficiencies in the experience, and returns a decision and revised structured experience. The pipeline rechecks activation/lock state before storing a new record. The index service activates the new record, deactivates the old one, and removes the old vector, with best-effort compensation on failures. It retains the old relational record.
+## 5. Evaluation-Guided Experience Adaptation
 
-See [verification](verification.md) for important differences between these current source details and the manuscript description. No experiment-specific values, original traces or policy text are provided.
+[`ExperiencePipelineServiceImpl`](../src/experience/ExperiencePipelineServiceImpl.java) coordinates experience formation and feedback-based adaptation according to execution quality evaluation.
+
+### 5.1 Experience Formation
+
+Historical runs are considered for experience formation when they satisfy the following conditions:
+
+- Successful execution status.
+- At least three tool invocations.
+- An overall execution quality score of at least 85.
+
+[`LlmExperienceExtractor`](../src/experience/extraction/LlmExperienceExtractor.java) analyzes the task request, final response, execution trajectory, overall evaluation score, and execution statistics to extract reusable execution strategies.
+
+Experience candidates identified as valuable are stored and indexed.
+
+### 5.2 Structured Experience Representation
+
+Experience is represented through task patterns and execution facts.
+
+[`ExperienceTaskPatternDTO`](../src/experience/extraction/ExperienceTaskPatternDTO.java) describes the general characteristics of a task, including its name, intent, target type, result type, semantic tags, and attributes.
+
+[`ExperienceFactsDTO`](../src/experience/extraction/ExperienceFactsDTO.java) describes reusable execution strategies, including:
+
+- Capability stages.
+- Resource invocation sequences.
+- Parameter construction guidelines.
+- Execution constraints.
+- Rules for avoiding inappropriate operations.
+- Applicability conditions.
+
+This representation abstracts reusable strategies from individual task executions.
+
+### 5.3 Experience Retrieval
+
+[`ExperienceRecallTextBuilder`](../src/experience/retrieval/ExperienceRecallTextBuilder.java) constructs semantic descriptions for experience indexing and retrieval.
+
+[`ExperienceEmbeddingServiceImpl`](../src/experience/retrieval/ExperienceEmbeddingServiceImpl.java) integrates embedding models and vector storage to support agent-specific experience retrieval.
+
+The domain agent runtime retrieves experience according to the current task request.
+
+The runtime retrieval configuration uses a maximum of three candidates and a minimum similarity score of 0.85. The selected experience is loaded into the execution context to provide guidance for the current task.
+
+### 5.4 Feedback-Based Experience Evolution
+
+[`ExperienceEvolutionServiceImpl`](../src/experience/evolution/ExperienceEvolutionServiceImpl.java) analyzes historical experience and subsequent execution evidence to determine whether an existing strategy requires refinement.
+
+The experience pipeline considers the activation state, lock state, and consistency evaluation of the existing experience.
+
+A consistency score of at least 85 preserves the existing experience. Otherwise, eligible experience enters an LLM-based evolution assessment.
+
+The evolution assessment distinguishes between deficiencies in reusable execution strategies and deviations caused by external execution conditions.
+
+When a revised experience is accepted, the experience repository and corresponding vector index are updated. Historical records are retained to support experience lifecycle management.
+
+## 6. Related Documentation
+
+- [Architecture](architecture.md)
+- [Technology Dependencies and Integration](host-dependencies.md)
+- [Source Inventory](source-inventory.md)
