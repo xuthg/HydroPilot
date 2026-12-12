@@ -1,0 +1,746 @@
+{
+  "description": "Selected tool-call trajectories extracted from recorded HydroPilot runs. Arguments and result excerpts are sanitized; this is not a replay fixture.",
+  "examples": [
+    {
+      "example_id": "EX01",
+      "figure_task_id": "T30",
+      "title": "Current soil-moisture query",
+      "user_request": "查询01地块当前的墒情值。",
+      "user_request_en": "Query the current soil moisture of Field 01.",
+      "model_name": "deepseek-v4-flash",
+      "tool_call_count": 2,
+      "tool_success_count": 2,
+      "tool_failed_count": 0,
+      "trace": [
+        {
+          "index": 1,
+          "toolName": "data_runtime",
+          "args": {
+            "action": "inspect",
+            "question": "查询01地块关联的墒情站以及当前墒情值"
+          },
+          "status": 2,
+          "durationMs": 3808,
+          "result_excerpt": {
+            "status": "success",
+            "can_answer": true,
+            "sql_context_key": "ref_01",
+            "matched_table_count": 3
+          }
+        },
+        {
+          "index": 2,
+          "toolName": "data_runtime",
+          "args": {
+            "action": "query",
+            "question": "查询01地块关联的墒情站最新墒情值",
+            "sql_context_key": "ref_01"
+          },
+          "status": 2,
+          "durationMs": 3674,
+          "result_excerpt": {
+            "status": "success",
+            "data_key": "ref_02",
+            "summary": {
+              "row_count": 6,
+              "success": true,
+              "preview_field_names": [
+                "地块名称",
+                "墒情站名称",
+                "DEPTH_TEN_RH",
+                "DEPTH_TWENTY_RH",
+                "DEPTH_THIRTY_RH",
+                "DEPTH_FORTY_RH",
+                "DEPTH_FIFTY_RH",
+                "COLLECT_TIME"
+              ]
+            },
+            "schema": {
+              "type": "table",
+              "row_count": 6
+            }
+          }
+        }
+      ]
+    },
+    {
+      "example_id": "EX02",
+      "figure_task_id": "T25",
+      "title": "Soil-moisture trend visualization",
+      "user_request": "查询07地块最近1周墒情变化情况。",
+      "user_request_en": "Query soil-moisture changes in Field 07 over the past week.",
+      "model_name": "deepseek-v4-flash",
+      "tool_call_count": 3,
+      "tool_success_count": 3,
+      "tool_failed_count": 0,
+      "trace": [
+        {
+          "index": 1,
+          "toolName": "data_runtime",
+          "args": {
+            "action": "inspect",
+            "question": "查询07地块最近1周（[timestamp]至[timestamp]）的墒情站墒情值变化情况"
+          },
+          "status": 2,
+          "durationMs": 3780,
+          "result_excerpt": {
+            "status": "success",
+            "can_answer": true,
+            "sql_context_key": "ref_01",
+            "matched_table_count": 3
+          }
+        },
+        {
+          "index": 2,
+          "toolName": "data_runtime",
+          "args": {
+            "action": "query",
+            "question": "查询07地块最近1周（[timestamp]至[timestamp]）的墒情站墒情值变化情况，包括各深度层墒情值",
+            "sql_context_key": "ref_01",
+            "result_schema_hint": "{\"time\":\"采集时间\",\"depth_ten\":\"10cm深度墒情值\",\"depth_twenty\":\"20cm深度墒情值\",\"depth_thirty\":\"30cm深度墒情值\",\"depth_forty\":\"40cm深度墒情值\",\"depth_fifty\":\"50cm深度墒情值\",\"station_name\":\"墒情站名称\"}"
+          },
+          "status": 2,
+          "durationMs": 3502,
+          "result_excerpt": {
+            "status": "success",
+            "data_key": "ref_02",
+            "summary": {
+              "row_count": 708,
+              "success": true,
+              "preview_field_names": [
+                "TIME",
+                "DEPTH_TEN",
+                "DEPTH_TWENTY",
+                "DEPTH_THIRTY",
+                "DEPTH_FORTY",
+                "DEPTH_FIFTY",
+                "STATION_NAME"
+              ]
+            },
+            "schema": {
+              "type": "table",
+              "row_count": 708
+            }
+          }
+        },
+        {
+          "index": 3,
+          "toolName": "visualization_runtime",
+          "args": {
+            "ref_key": "ref_02",
+            "title": "07地块最近1周墒情变化趋势"
+          },
+          "status": 2,
+          "durationMs": 6778,
+          "result_excerpt": {
+            "status": "success",
+            "renderable": true,
+            "view_type": "line_chart"
+          }
+        }
+      ]
+    },
+    {
+      "example_id": "EX03",
+      "figure_task_id": "T18",
+      "title": "Water-demand prediction and scheduling",
+      "user_request": "预测02地块未来15天的作物需水量，并给出该地块灌溉调度方案",
+      "user_request_en": "Predict crop water demand for Field 02 over the next 15 days and provide an irrigation schedule.",
+      "model_name": "deepseek-v4-flash",
+      "tool_call_count": 7,
+      "tool_success_count": 7,
+      "tool_failed_count": 0,
+      "trace": [
+        {
+          "index": 1,
+          "toolName": "data_runtime",
+          "args": {
+            "action": "inspect",
+            "question": "查询02地块的地块ID信息"
+          },
+          "status": 2,
+          "durationMs": 2260,
+          "result_excerpt": {
+            "status": "success",
+            "can_answer": true,
+            "sql_context_key": "ref_01",
+            "matched_table_count": 1
+          }
+        },
+        {
+          "index": 2,
+          "toolName": "data_runtime",
+          "args": {
+            "action": "query",
+            "question": "查询02地块的地块ID",
+            "sql_context_key": "ref_01"
+          },
+          "status": 2,
+          "durationMs": 1229,
+          "result_excerpt": {
+            "status": "success",
+            "data_key": "ref_02",
+            "summary": {
+              "row_count": 6,
+              "success": true,
+              "preview_field_names": [
+                "地块ID"
+              ]
+            },
+            "schema": {
+              "type": "table",
+              "row_count": 6
+            }
+          }
+        },
+        {
+          "index": 3,
+          "toolName": "business_flow_runtime",
+          "args": {
+            "action": "inspect_contract",
+            "flow_id": "id_01"
+          },
+          "status": 2,
+          "durationMs": 0,
+          "result_excerpt": {
+            "status": "success",
+            "flow_name": "作物需水预测与灌溉建议服务",
+            "input_schema": [
+              {
+                "name": "field_ids",
+                "type": "Array",
+                "required": true
+              }
+            ],
+            "output_schema": [
+              {
+                "name": "系统展示",
+                "type": "String",
+                "required": null
+              },
+              {
+                "name": "3天的预测结果",
+                "type": "String",
+                "required": null
+              }
+            ]
+          }
+        },
+        {
+          "index": 4,
+          "toolName": "business_flow_runtime",
+          "args": {
+            "action": "run",
+            "flow_id": "id_01",
+            "flow_name": "作物需水预测与灌溉建议服务",
+            "inputs": "{\"field_ids\":[\"id_02\"]}"
+          },
+          "status": 2,
+          "durationMs": 2625,
+          "result_excerpt": {
+            "status": "success",
+            "result_key": "ref_03",
+            "flow_name": "作物需水预测与灌溉建议服务",
+            "result_preview_field_names": [
+              "系统展示",
+              "3天的预测结果"
+            ]
+          }
+        },
+        {
+          "index": 5,
+          "toolName": "model_runtime",
+          "args": {
+            "action": "inspect_contract",
+            "tool_name": "rotation_scheduler"
+          },
+          "status": 2,
+          "durationMs": 10,
+          "result_excerpt": {
+            "model_name": "轮灌调度模型",
+            "tool_name": "rotation_scheduler",
+            "input_schema": [],
+            "output_schema": [
+              {
+                "name": "calculated_at",
+                "type": "String",
+                "required": null
+              },
+              {
+                "name": "round",
+                "type": "Object",
+                "required": null
+              },
+              {
+                "name": "group_results",
+                "type": "Array",
+                "required": null
+              },
+              {
+                "name": "rotation_schedule",
+                "type": "Array",
+                "required": null
+              },
+              {
+                "name": "non_participating_groups",
+                "type": "Array",
+                "required": null
+              },
+              {
+                "name": "warnings",
+                "type": "Object",
+                "required": null
+              }
+            ]
+          }
+        },
+        {
+          "index": 6,
+          "toolName": "model_runtime",
+          "args": {
+            "action": "build_input",
+            "tool_name": "rotation_scheduler",
+            "field_sources": "{}"
+          },
+          "status": 2,
+          "durationMs": 22,
+          "result_excerpt": {
+            "status": "success",
+            "input_key": "ref_04",
+            "input_status": "ready_for_run",
+            "included_fields": [],
+            "missing_fields": [],
+            "model_name": "轮灌调度模型",
+            "tool_name": "rotation_scheduler"
+          }
+        },
+        {
+          "index": 7,
+          "toolName": "model_runtime",
+          "args": {
+            "action": "run",
+            "tool_name": "rotation_scheduler",
+            "input_key": "ref_04"
+          },
+          "status": 2,
+          "durationMs": 7205,
+          "result_excerpt": {
+            "status": "success",
+            "result_key": "ref_05",
+            "schema": {
+              "type": "model_output",
+              "exports": [
+                {
+                  "name": "calculated_at",
+                  "type": "String",
+                  "required": null
+                },
+                {
+                  "name": "round",
+                  "type": "Object",
+                  "required": null
+                },
+                {
+                  "name": "group_results",
+                  "type": "Array",
+                  "required": null
+                },
+                {
+                  "name": "rotation_schedule",
+                  "type": "Array",
+                  "required": null
+                },
+                {
+                  "name": "non_participating_groups",
+                  "type": "Array",
+                  "required": null
+                },
+                {
+                  "name": "warnings",
+                  "type": "Object",
+                  "required": null
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "example_id": "EX04",
+      "figure_task_id": "T13",
+      "title": "Irrigation knowledge retrieval",
+      "user_request": "根据相关技术资料，说明玉米灌浆期灌溉时应关注的土壤墒情条件。",
+      "user_request_en": "Explain the soil-moisture conditions to consider when irrigating maize during grain filling, based on technical materials.",
+      "model_name": "deepseek-v4-flash",
+      "tool_call_count": 1,
+      "tool_success_count": 1,
+      "tool_failed_count": 0,
+      "trace": [
+        {
+          "index": 1,
+          "toolName": "knowledge_runtime",
+          "args": {
+            "query": "玉米灌浆期灌溉 土壤墒情条件"
+          },
+          "status": 2,
+          "durationMs": 1198,
+          "result_excerpt": {
+            "status": "success",
+            "empty": false,
+            "retrieved_chunk_count": 2,
+            "retrieval_scores": [
+              "50.8197%",
+              "50.8065%"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "example_id": "EX05",
+      "figure_task_id": "T11",
+      "title": "Irrigation event accounting",
+      "user_request": "核算01地块最近一次灌溉的开始时间、结束时间、持续时长和实际灌水量。",
+      "user_request_en": "Calculate the start time, end time, duration and actual irrigation volume of the latest irrigation event for Field 01.",
+      "model_name": "deepseek-v4-flash",
+      "tool_call_count": 4,
+      "tool_success_count": 4,
+      "tool_failed_count": 0,
+      "trace": [
+        {
+          "index": 1,
+          "toolName": "business_flow_runtime",
+          "args": {
+            "action": "inspect_contract",
+            "flow_id": "id_01"
+          },
+          "status": 2,
+          "durationMs": 0,
+          "result_excerpt": {
+            "status": "success",
+            "flow_name": "Irrigation Accounting Workflow",
+            "input_schema": [
+              {
+                "name": "field_id",
+                "type": "String",
+                "required": true
+              }
+            ],
+            "output_schema": [
+              {
+                "name": "result",
+                "type": "String",
+                "required": null
+              }
+            ]
+          }
+        },
+        {
+          "index": 2,
+          "toolName": "data_runtime",
+          "args": {
+            "action": "inspect",
+            "question": "查询01地块的ID"
+          },
+          "status": 2,
+          "durationMs": 2228,
+          "result_excerpt": {
+            "status": "success",
+            "can_answer": true,
+            "sql_context_key": "ref_01",
+            "matched_table_count": 1
+          }
+        },
+        {
+          "index": 3,
+          "toolName": "data_runtime",
+          "args": {
+            "action": "query",
+            "question": "查询01地块的ID",
+            "sql_context_key": "ref_01"
+          },
+          "status": 2,
+          "durationMs": 1324,
+          "result_excerpt": {
+            "status": "success",
+            "data_key": "ref_02",
+            "summary": {
+              "row_count": 6,
+              "success": true,
+              "preview_field_names": [
+                "ID"
+              ]
+            },
+            "schema": {
+              "type": "table",
+              "row_count": 6
+            }
+          }
+        },
+        {
+          "index": 4,
+          "toolName": "business_flow_runtime",
+          "args": {
+            "action": "run",
+            "flow_id": "id_01",
+            "flow_name": "Irrigation Accounting Workflow",
+            "inputs": "{\"field_id\":\"id_02\"}"
+          },
+          "status": 2,
+          "durationMs": 4600,
+          "result_excerpt": {
+            "status": "success",
+            "result_key": "ref_03",
+            "flow_name": "Irrigation Accounting Workflow",
+            "result_preview_field_names": [
+              "result"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "example_id": "EX06",
+      "figure_task_id": "T08",
+      "title": "Integrated irrigation analysis",
+      "user_request": "对01地块进行综合灌溉分析，包括当前墒情、未来15天需水预测、灌溉技术要求和最近一次灌溉过程。",
+      "user_request_en": "Perform an integrated irrigation analysis for Field 01, including current soil moisture, water-demand prediction for the next 15 days, irrigation technical requirements and the latest irrigation event.",
+      "model_name": "deepseek-v4-flash",
+      "tool_call_count": 10,
+      "tool_success_count": 10,
+      "tool_failed_count": 0,
+      "trace": [
+        {
+          "index": 1,
+          "toolName": "business_flow_runtime",
+          "args": {
+            "action": "inspect_contract",
+            "flow_id": "id_01"
+          },
+          "status": 2,
+          "durationMs": 0,
+          "result_excerpt": {
+            "status": "success",
+            "flow_name": "作物需水预测与灌溉建议服务",
+            "input_schema": [
+              {
+                "name": "field_ids",
+                "type": "Array",
+                "required": true
+              }
+            ],
+            "output_schema": [
+              {
+                "name": "系统展示",
+                "type": "String",
+                "required": null
+              },
+              {
+                "name": "3天的预测结果",
+                "type": "String",
+                "required": null
+              }
+            ]
+          }
+        },
+        {
+          "index": 2,
+          "toolName": "business_flow_runtime",
+          "args": {
+            "action": "inspect_contract",
+            "flow_id": "id_02"
+          },
+          "status": 2,
+          "durationMs": 1,
+          "result_excerpt": {
+            "status": "success",
+            "flow_name": "Irrigation Accounting Workflow",
+            "input_schema": [
+              {
+                "name": "field_id",
+                "type": "String",
+                "required": true
+              }
+            ],
+            "output_schema": [
+              {
+                "name": "result",
+                "type": "String",
+                "required": null
+              }
+            ]
+          }
+        },
+        {
+          "index": 3,
+          "toolName": "data_runtime",
+          "args": {
+            "action": "inspect",
+            "question": "查询01地块的基本信息，包括地块ID、面积、作物信息"
+          },
+          "status": 2,
+          "durationMs": 3120,
+          "result_excerpt": {
+            "status": "success",
+            "can_answer": true,
+            "sql_context_key": "ref_01",
+            "matched_table_count": 2
+          }
+        },
+        {
+          "index": 4,
+          "toolName": "data_runtime",
+          "args": {
+            "action": "query",
+            "question": "查询2026年01地块的基本信息，包括地块ID、名称、面积、作物信息",
+            "sql_context_key": "ref_01"
+          },
+          "status": 2,
+          "durationMs": 1946,
+          "result_excerpt": {
+            "status": "success",
+            "data_key": "ref_02",
+            "summary": {
+              "row_count": 6,
+              "success": true,
+              "preview_field_names": [
+                "地块ID",
+                "名称",
+                "面积",
+                "作物信息"
+              ]
+            },
+            "schema": {
+              "type": "table",
+              "row_count": 6
+            }
+          }
+        },
+        {
+          "index": 5,
+          "toolName": "data_runtime",
+          "args": {
+            "action": "inspect",
+            "question": "查询01地块关联的墒情站及最新墒情数据"
+          },
+          "status": 2,
+          "durationMs": 5478,
+          "result_excerpt": {
+            "status": "success",
+            "can_answer": true,
+            "sql_context_key": "ref_03",
+            "matched_table_count": 3
+          }
+        },
+        {
+          "index": 6,
+          "toolName": "knowledge_runtime",
+          "args": {
+            "query": "01地块灌溉技术要求 灌溉制度 灌水定额"
+          },
+          "status": 2,
+          "durationMs": 12550,
+          "result_excerpt": {
+            "status": "success",
+            "empty": false,
+            "retrieved_chunk_count": 2,
+            "retrieval_scores": [
+              "50.8197%",
+              "50.8065%"
+            ]
+          }
+        },
+        {
+          "index": 7,
+          "toolName": "data_runtime",
+          "args": {
+            "action": "query",
+            "question": "查询01地块关联的墒情站及最新墒情数据，包括各层土壤相对含水量",
+            "sql_context_key": "ref_03"
+          },
+          "status": 2,
+          "durationMs": 3864,
+          "result_excerpt": {
+            "status": "success",
+            "data_key": "ref_04",
+            "summary": {
+              "row_count": 6,
+              "success": true,
+              "preview_field_names": [
+                "AREA_NAME",
+                "STATION_NAME",
+                "COLLECT_TIME",
+                "DEPTH_10_RH",
+                "DEPTH_20_RH",
+                "DEPTH_30_RH",
+                "DEPTH_40_RH",
+                "DEPTH_50_RH"
+              ]
+            },
+            "schema": {
+              "type": "table",
+              "row_count": 6
+            }
+          }
+        },
+        {
+          "index": 8,
+          "toolName": "business_flow_runtime",
+          "args": {
+            "action": "run",
+            "flow_id": "id_01",
+            "flow_name": "作物需水预测与灌溉建议服务",
+            "inputs": "{\"field_ids\":[\"id_03\"]}"
+          },
+          "status": 2,
+          "durationMs": 2876,
+          "result_excerpt": {
+            "status": "success",
+            "result_key": "ref_05",
+            "flow_name": "作物需水预测与灌溉建议服务",
+            "result_preview_field_names": [
+              "系统展示",
+              "3天的预测结果"
+            ]
+          }
+        },
+        {
+          "index": 9,
+          "toolName": "business_flow_runtime",
+          "args": {
+            "action": "run",
+            "flow_id": "id_02",
+            "flow_name": "Irrigation Accounting Workflow",
+            "inputs": "{\"field_id\":\"id_03\"}"
+          },
+          "status": 2,
+          "durationMs": 52,
+          "result_excerpt": {
+            "status": "success",
+            "result_key": "ref_06",
+            "flow_name": "Irrigation Accounting Workflow",
+            "result_preview_field_names": [
+              "result"
+            ]
+          }
+        },
+        {
+          "index": 10,
+          "toolName": "visualization_runtime",
+          "args": {
+            "ref_key": "ref_04",
+            "title": "01地块各墒情站最新墒情数据（[timestamp]）"
+          },
+          "status": 2,
+          "durationMs": 6128,
+          "result_excerpt": {
+            "status": "success",
+            "renderable": true,
+            "view_type": "table"
+          }
+        }
+      ]
+    }
+  ]
+}
