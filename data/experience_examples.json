@@ -1,0 +1,67 @@
+{
+  "valuable": true,
+  "taskPattern": {
+    "name": "查询指定农田关联供水设施及运行状态",
+    "intent": "查询与分析",
+    "targetType": "农田",
+    "resultType": "供水设施信息及运行状态",
+    "semanticTags": [
+      "农田灌溉",
+      "供水设施",
+      "设备关联",
+      "运行状态"
+    ],
+    "attributes": []
+  },
+  "experienceSummary": "查询指定农田关联供水设施时，先获取地块基础信息及关联设备ID，再分别查询水泵、电磁阀的基础信息和最新运行状态。遇到空结果或同名地块时，应核查查询条件及地块标识，并对无法确认的设施关联关系和缺失的运行数据进行说明。",
+  "facts": {
+    "capabilities": [
+      "查询数据表及字段结构",
+      "查询地块及关联设备信息",
+      "查询水泵基础信息及运行状态",
+      "查询电磁阀基础信息及开关状态",
+      "查询蓄水池基础信息"
+    ],
+    "toolSequence": [
+      "data_runtime"
+    ],
+    "toolParameterGuidelines": [
+      {
+        "toolName": "data_runtime",
+        "guideline": "先使用inspect识别相关数据表、字段及关联关系，再使用query并传入对应的sql_context_key执行查询"
+      },
+      {
+        "toolName": "data_runtime",
+        "guideline": "根据地块名称和年份查询地块ID、WATER_PUMP_ID和ELECTROMAGNETIC_ID，遇到空结果时核查字段结构及查询条件"
+      },
+      {
+        "toolName": "data_runtime",
+        "guideline": "根据关联水泵ID查询水泵基础信息，并根据监测时间获取最新运行记录"
+      },
+      {
+        "toolName": "data_runtime",
+        "guideline": "根据关联电磁阀ID查询设备名称和CODE，再根据CODE查询各电磁阀的最新开关状态"
+      },
+      {
+        "toolName": "data_runtime",
+        "guideline": "查询蓄水池信息前需确认其与地块或水泵的关联关系，缺少关联依据时仅提供可确认的基础信息"
+      }
+    ],
+    "constraints": [
+      "同名地块需结合唯一标识及其他可用条件确认查询范围",
+      "设备运行状态需注明对应的监测时间",
+      "缺失的运行参数及无法确认的设施关联关系需明确说明"
+    ],
+    "avoidRules": [
+      "未检查数据表结构及关联字段直接执行查询",
+      "将同名地块直接视为同一地块",
+      "将空查询结果直接解释为设施不存在",
+      "将缺失监测数据视为零值或正常状态",
+      "在缺少关联依据时认定蓄水池属于指定地块"
+    ],
+    "applicableConditions": [
+      "用户要求查询指定农田关联的水泵、电磁阀或蓄水池",
+      "用户要求查询农田供水设施的最新运行状态"
+    ]
+  }
+}
