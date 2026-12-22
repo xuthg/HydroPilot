@@ -55,3 +55,6 @@ Internal identifiers and resource references are anonymized while preserving the
 The `figure_task_id` field associates each trajectory with its corresponding experimental task in the Normal worksheet of `execution_quality.xlsx` at the task level.
 
 The spreadsheets contain the figure-preparation datasets, while the JSON file provides representative execution trajectories from runtime records.
+## 4. Structured Experience Example
+
+The `experience_examples.json` file provides an illustrative example of the structured experience representation used in HydroPilot, including task patterns, experience summaries, capability requirements, tool sequences, parameter construction guidelines, execution constraints, avoidance rules, and applicability conditions.
